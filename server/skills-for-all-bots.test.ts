@@ -12,6 +12,7 @@ const { skillsSystemPrompt } = await import("./skills-index.ts");
 const library = await import("./skill-library.ts");
 const everywhere = await import("./skills-for-all-bots.ts");
 const ops = await import("./skills-for-all-bots-ops.ts");
+const migration = await import("./skills-library-migration.ts");
 const { createSkillsForAllBotsHost } = await import("./host/skills-for-all-bots-host.ts");
 const { requesterScope, withAllBotsOffer } = await import("./routes/skills-for-all-bots.ts");
 const { learnSource } = await import("./skill-learn.ts");
@@ -140,6 +141,28 @@ describe("a skill on all of the person's bots", () => {
     ops.removeFromAllBots("mine", "release-notes");
     expect(skills.resolveBotSkills({ id: chief.id }, [])[0]).toMatchObject({ name: "release-notes", description: "The library's copy." });
     library.retireLibrarySkill("release-notes", library.readSkillLibraryIndex(libraryRoot)["release-notes"]!.sha256, libraryRoot);
+  });
+
+  it("the library's boot sweep leaves the copies in place and still moves a bot's own skill", () => {
+    const chief = bot("Chief"), writer = bot("Writer");
+    learn(chief.id, "sweep-shared");
+    putFrom(chief.id, "sweep-shared");
+    learn(chief.id, "sweep-own");
+    const root = mkdtempSync(join(tmpdir(), "omb-sweep-library-"));
+    const directories = [chief, writer].map((one) => join(workspaceDir(one.id), "skills", "sweep-shared"));
+    try {
+      const first = migration.runSkillsLibraryBootSweep({ bots, root });
+      expect(first.outcomes).toEqual([expect.objectContaining({ botId: chief.id, name: "sweep-own", outcome: "migrated" })]);
+      expect(first.assignments).toEqual({ [chief.id]: ["sweep-own"] });
+      expect(directories.map((directory) => existsSync(directory))).toEqual([true, true]);
+      expect([shared(chief.id), shared(writer.id)]).toEqual([["sweep-shared"], ["sweep-shared"]]);
+
+      expect(migration.runSkillsLibraryBootSweep({ bots, root }).outcomes).toEqual([]);
+      expect(existsSync(library.libraryArchiveDirectory(root, chief.id, "sweep-shared"))).toBe(false);
+      expect(existsSync(library.libraryArchiveDirectory(root, writer.id, "sweep-shared"))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("gives a saved Skill Burger of the same name no second index line", () => {

@@ -1300,6 +1300,7 @@ export interface MigratableSkillCopy {
   filesSha256?: string;
   github?: GitHubSkillOrigin;
   intact: boolean;
+  onAllBots: boolean;
 }
 
 export function listMigratableSkills(botId: string): MigratableSkillCopy[] {
@@ -1317,6 +1318,7 @@ export function listMigratableSkills(botId: string): MigratableSkillCopy[] {
       ...(entry.filesSha256 ? { files: [...entry.files ?? []], filesSha256: entry.filesSha256 } : {}),
       ...(entry.github ? { github: { ...entry.github } } : {}),
       intact: skillContentMatches(botId, name, entry),
+      onAllBots: entry.allBots !== undefined,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
